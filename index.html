@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virus Spread Simulation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f5f0eb;
+    --surface: #fdfaf7;
+    --surface2: #f0ebe4;
+    --border: rgba(0,0,0,0.08);
+    --text: #3a3530;
+    --muted: #9e9189;
+    --accent: #b89fd4;
+    --healthy: #7ec8a0;
+    --infected: #f4a0a0;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+    padding: 24px;
+  }
+
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 4px; }
+
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    body { padding: 16px; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  .ctrl-group { margin-bottom: 14px; }
+
+  .ctrl-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+
+  .ctrl-group input[type="number"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+    padding: 7px 10px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .ctrl-group input[type="number"]:focus { border-color: var(--accent); }
+
+  .presets-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+
+  .preset-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    font-size: 11px;
+    font-family: inherit;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .preset-btn:hover { border-color: var(--accent); color: var(--text); }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+  .btn {
+    display: block;
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    padding: 9px 16px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    letter-spacing: 0.01em;
+  }
+
+  .btn:hover { opacity: 0.85; }
+
+  .right-col { display: flex; flex-direction: column; gap: 16px; }
+
+  #simCanvas {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-sm);
+    background: #e8e0f0;
+  }
+
+  .stats-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+
+  .stat-card {
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    border-left: 3px solid transparent;
+  }
+
+  .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+
+  .stat-value { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+
+  .chart-wrap { position: relative; height: 200px; }
+
+  .legend { display: flex; gap: 14px; margin-bottom: 10px; }
+
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<h1>Virus Spread Simulation</h1>
+<p class="subtitle">This is to showcase the spread of viruses with diffrent traits</p>
+
+<div class="layout">
+  <aside class="panel">
+    <div class="panel-title">Parameters</div>
+
+    <div class="ctrl-group">
+      <label for="pop">Population size</label>
+      <input type="number" id="pop" min="10" max="500" value="150" step="1">
+    </div>
+    <div class="ctrl-group">
+      <label for="infRate">Infection rate (%)</label>
+      <input type="number" id="infRate" min="1" max="100" value="30" step="1">
+    </div>
+
+    <div class="presets-title">Presets</div>
+    <div class="presets">
+      <button class="preset-btn" onclick="applyPreset('mild')">Mild flu</button>
+      <button class="preset-btn" onclick="applyPreset('strong')">Strong flu</button>
+      <button class="preset-btn" onclick="applyPreset('covid')">COVID simulation</button>
+      <button class="preset-btn" onclick="applyPreset('plague')">Plague simulation</button>
+      <button class="preset-btn" onclick="applyPreset('ebola')">Ebola simulation</button>
+    </div>
+
+    <hr class="divider">
+
+    <button class="btn" onclick="startSim()">Start simulation</button>
+  </aside>
+
+  <div class="right-col">
+    <div class="panel" style="padding:12px">
+      <canvas id="simCanvas"></canvas>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card" style="border-color:var(--healthy)"><div class="stat-label">Healthy</div><div class="stat-value" style="color:var(--healthy)" id="sH">—</div></div>
+      <div class="stat-card" style="border-color:var(--infected)"><div class="stat-label">Infected</div><div class="stat-value" style="color:var(--infected)" id="sI">—</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="legend">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--healthy)"></span>Healthy</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--infected)"></span>Infected</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chartCanvas" role="img" aria-label="Live chart showing healthy vs infected counts over simulation frames"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let animId = null;
+let chart = null;
+let particles = [];
+let frame = 0;
+let histH = [], histI = [], histLabels = [];
+
+const C = { healthy: '#7ec8a0', infected: '#f4a0a0' };
+
+function getParams() {
+  return {
+    pop: Math.max(10, Math.min(500, parseInt(document.getElementById('pop').value) || 150)),
+    infRate: Math.max(0, Math.min(100, parseFloat(document.getElementById('infRate').value) || 30)) / 100,
+  };
+}
+
+function applyPreset(name) {
+  const presets = {
+    mild:   { pop: 150, ir: 20 },
+    strong: { pop: 150, ir: 45 },
+    covid:  { pop: 200, ir: 30 },
+    plague: { pop: 200, ir: 70 },
+    ebola:  { pop: 150, ir: 60 },
+  };
+  const v = presets[name];
+  document.getElementById('pop').value = v.pop;
+  document.getElementById('infRate').value = v.ir;
+}
+
+function buildChart() {
+  if (chart) { chart.destroy(); chart = null; }
+  const ctx = document.getElementById('chartCanvas').getContext('2d');
+  const base = { tension: 0.4, pointRadius: 0, borderWidth: 1.5, fill: true };
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [...histLabels],
+      datasets: [
+        { ...base, label: 'Healthy',  data: [...histH], borderColor: C.healthy,  backgroundColor: C.healthy  + '22', borderDash: [] },
+        { ...base, label: 'Infected', data: [...histI], borderColor: C.infected, backgroundColor: C.infected + '22', borderDash: [4, 2] },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          beginAtZero: true,
+          grid: { color: 'rgba(0,0,0,0.06)' },
+          ticks: { color: '#9e9189', font: { size: 11 } },
+        },
+      },
+    },
+  });
+}
+
+function startSim() {
+  if (animId) cancelAnimationFrame(animId);
+  const canvas = document.getElementById('simCanvas');
+  const W = canvas.offsetWidth;
+  const H = Math.round(W * 0.55);
+  canvas.width = W;
+  canvas.height = H;
+
+  const { pop, infRate } = getParams();
+  frame = 0;
+  histH = []; histI = []; histLabels = [];
+
+  particles = Array.from({ length: pop }, (_, i) => ({
+    x: Math.random() * (W - 10) + 5,
+    y: Math.random() * (H - 10) + 5,
+    vx: (Math.random() - 0.5) * 2.4,
+    vy: (Math.random() - 0.5) * 2.4,
+    state: i === 0 ? 'infected' : 'healthy',
+    r: 4,
+  }));
+
+  buildChart();
+  loop(W, H, infRate);
+}
+
+function loop(W, H, infRate) {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e8e0f0';
+  ctx.fillRect(0, 0, W, H);
+
+  for (const p of particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    if (p.x < p.r || p.x > W - p.r) { p.vx *= -1; p.x = Math.max(p.r, Math.min(W - p.r, p.x)); }
+    if (p.y < p.r || p.y > H - p.r) { p.vy *= -1; p.y = Math.max(p.r, Math.min(H - p.r, p.y)); }
+  }
+
+  const infected = particles.filter(p => p.state === 'infected');
+
+  for (const p of particles) {
+    if (p.state !== 'healthy') continue;
+    for (const q of infected) {
+      const dx = p.x - q.x, dy = p.y - q.y;
+      if (dx * dx + dy * dy < 12 * 12 && Math.random() < infRate * 0.016) {
+        p.state = 'infected';
+        break;
+      }
+    }
+  }
+
+  for (const p of particles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.state === 'infected' ? C.infected : C.healthy;
+    ctx.fill();
+  }
+
+  const cH = particles.filter(p => p.state === 'healthy').length;
+  const cI = particles.filter(p => p.state === 'infected').length;
+
+  document.getElementById('sH').textContent = cH;
+  document.getElementById('sI').textContent = cI;
+
+  if (frame % 3 === 0 && chart) {
+    histLabels.push(frame);
+    histH.push(cH);
+    histI.push(cI);
+    chart.data.labels = histLabels;
+    chart.data.datasets[0].data = histH;
+    chart.data.datasets[1].data = histI;
+    chart.update('none');
+  }
+
+  frame++;
+  animId = requestAnimationFrame(() => loop(W, H, infRate));
+}
+
+buildChart();
+</script>
+
+<footer style="max-width:1100px;margin:24px auto 0;padding:16px 0;border-top:1px solid var(--border);text-align:center;font-size:12px;color:var(--muted);">
+  Made by Projukta Moulick
+</footer>
+
+</body>
+</html>
