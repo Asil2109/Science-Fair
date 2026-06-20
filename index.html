@@ -158,6 +158,15 @@
   .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 
   .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  .ctrl-group input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; margin-top: 2px; }
+  .slider-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .slider-row label { font-size: 12px; color: var(--muted); }
+  .slider-val { font-size: 12px; color: var(--text); font-weight: 500; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-pause { display: block; width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted); font-size: 13px; font-weight: 600; font-family: inherit; padding: 9px 16px; cursor: pointer; transition: all 0.15s; letter-spacing: 0.01em; }
+  .btn-pause:hover { border-color: var(--accent); color: var(--text); }
+  .ended-banner { display: none; background: #f4a0a022; border: 1px solid #f4a0a088; border-radius: var(--radius-sm); color: #b05050; font-size: 13px; font-weight: 500; text-align: center; padding: 8px 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -187,9 +196,18 @@
       <button class="preset-btn" onclick="applyPreset('ebola')">Ebola simulation</button>
     </div>
 
+    <div class="ctrl-group">
+      <div class="slider-row"><label for="speedSlider">Simulation speed</label><span class="slider-val" id="speedVal">1x</span></div>
+      <input type="range" id="speedSlider" min="1" max="5" value="1" step="0.5" oninput="updateSpeed(this.value)">
+    </div>
+
     <hr class="divider">
 
-    <button class="btn" onclick="startSim()">Start simulation</button>
+    <div class="btn-row">
+      <button class="btn" onclick="startSim()">Start</button>
+      <button class="btn-pause" id="pauseBtn" onclick="togglePause()" disabled>Pause</button>
+    </div>
+    <div class="ended-banner" id="endedBanner">All particles infected — simulation complete</div>
   </aside>
 
   <div class="right-col">
@@ -220,8 +238,20 @@ let chart = null;
 let particles = [];
 let frame = 0;
 let histH = [], histI = [], histLabels = [];
+let paused = false;
+let simSpeed = 1;
 
 const C = { healthy: '#7ec8a0', infected: '#f4a0a0' };
+
+function updateSpeed(val) {
+  simSpeed = parseFloat(val);
+  document.getElementById('speedVal').textContent = simSpeed + 'x';
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+}
 
 function getParams() {
   return {
@@ -275,6 +305,11 @@ function buildChart() {
 
 function startSim() {
   if (animId) cancelAnimationFrame(animId);
+  paused = false;
+  document.getElementById('pauseBtn').textContent = 'Pause';
+  document.getElementById('pauseBtn').disabled = false;
+  document.getElementById('endedBanner').style.display = 'none';
+
   const canvas = document.getElementById('simCanvas');
   const W = canvas.offsetWidth;
   const H = Math.round(W * 0.55);
@@ -299,31 +334,40 @@ function startSim() {
 }
 
 function loop(W, H, infRate) {
+  animId = requestAnimationFrame(() => loop(W, H, infRate));
+
+  if (paused) return;
+
+  const stepsPerFrame = Math.max(1, Math.round(simSpeed));
   const canvas = document.getElementById('simCanvas');
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#e8e0f0';
-  ctx.fillRect(0, 0, W, H);
+  for (let s = 0; s < stepsPerFrame; s++) {
+    for (const p of particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < p.r || p.x > W - p.r) { p.vx *= -1; p.x = Math.max(p.r, Math.min(W - p.r, p.x)); }
+      if (p.y < p.r || p.y > H - p.r) { p.vy *= -1; p.y = Math.max(p.r, Math.min(H - p.r, p.y)); }
+    }
 
-  for (const p of particles) {
-    p.x += p.vx;
-    p.y += p.vy;
-    if (p.x < p.r || p.x > W - p.r) { p.vx *= -1; p.x = Math.max(p.r, Math.min(W - p.r, p.x)); }
-    if (p.y < p.r || p.y > H - p.r) { p.vy *= -1; p.y = Math.max(p.r, Math.min(H - p.r, p.y)); }
-  }
+    const infected = particles.filter(p => p.state === 'infected');
 
-  const infected = particles.filter(p => p.state === 'infected');
-
-  for (const p of particles) {
-    if (p.state !== 'healthy') continue;
-    for (const q of infected) {
-      const dx = p.x - q.x, dy = p.y - q.y;
-      if (dx * dx + dy * dy < 12 * 12 && Math.random() < infRate * 0.016) {
-        p.state = 'infected';
-        break;
+    for (const p of particles) {
+      if (p.state !== 'healthy') continue;
+      for (const q of infected) {
+        const dx = p.x - q.x, dy = p.y - q.y;
+        if (dx * dx + dy * dy < 12 * 12 && Math.random() < infRate * 0.016) {
+          p.state = 'infected';
+          break;
+        }
       }
     }
+
+    frame++;
   }
+
+  ctx.fillStyle = '#e8e0f0';
+  ctx.fillRect(0, 0, W, H);
 
   for (const p of particles) {
     ctx.beginPath();
@@ -348,8 +392,13 @@ function loop(W, H, infRate) {
     chart.update('none');
   }
 
-  frame++;
-  animId = requestAnimationFrame(() => loop(W, H, infRate));
+  if (cH === 0) {
+    cancelAnimationFrame(animId);
+    animId = null;
+    document.getElementById('pauseBtn').disabled = true;
+    document.getElementById('pauseBtn').textContent = 'Pause';
+    document.getElementById('endedBanner').style.display = 'block';
+  }
 }
 
 buildChart();
